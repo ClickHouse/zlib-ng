@@ -119,10 +119,11 @@ void Z_INTERNAL *PREFIX3(alloc_aligned)(zng_calloc_func zalloc, void *opaque, un
     uint32_t alloc_size, align_diff;
     void *ptr;
 
-    /* If no custom calloc function used then call zlib-ng's aligned calloc */
-    if (zalloc == PREFIX(zcalloc))
-        return PREFIX(zcalloc)(opaque, items, size);
-
+    /* Every allocation, including one by the default `zcalloc`, gets the same layout, and `free_aligned`
+     * does not depend on which callbacks the stream has. Comparing the callbacks with `zcalloc` and
+     * `zcfree` to skip the header is not reliable: a linker with identical code folding (lld `--icf=all`)
+     * may give `zcfree` and a byte-identical custom free function (such as the one of gRPC) one address,
+     * and then `free_aligned` frees the aligned pointer instead of the original one. */
     /* Allocate enough memory for proper alignment and to store the original memory pointer */
     alloc_size = sizeof(void *) + (items * size) + align;
     ptr = zalloc(opaque, 1, alloc_size);
@@ -144,11 +145,6 @@ void Z_INTERNAL *PREFIX3(alloc_aligned)(zng_calloc_func zalloc, void *opaque, un
 }
 
 void Z_INTERNAL PREFIX3(free_aligned)(zng_cfree_func zfree, void *opaque, void *ptr) {
-    /* If no custom cfree function used then call zlib-ng's aligned cfree */
-    if (zfree == PREFIX(zcfree)) {
-        PREFIX(zcfree)(opaque, ptr);
-        return;
-    }
     if (!ptr)
         return;
 
